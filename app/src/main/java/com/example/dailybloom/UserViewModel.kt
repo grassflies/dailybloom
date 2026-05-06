@@ -18,6 +18,10 @@ class UserViewModel(private val repository: UserRepository = UserRepository()): 
             _user.value = fetchedUser
     }
 
+    suspend fun queryLLM(query: String): String? {
+        return repository.queryLLM(query)
+    }
+
     fun clearUser() {
         _user.value = emptyUser
     }

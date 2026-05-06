@@ -39,6 +39,21 @@ class UserRepository {
         }
     }
 
+    suspend fun queryLLM(query: String): String? = withContext(Dispatchers.IO) {
+        val body = buildJsonBody("query" to query)
+        val request = buildPostRequest("$BASE_URL/llm", body)
+
+        try {
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) JSONObject(response.body.string()).optString("message")
+                else null
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
     private fun buildJsonBody(vararg pairs: Pair<String, String>): RequestBody {
         val json = JSONObject().apply {
             pairs.forEach { (key, value) -> put(key, value) }
