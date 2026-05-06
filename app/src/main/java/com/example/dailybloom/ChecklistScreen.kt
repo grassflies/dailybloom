@@ -30,7 +30,7 @@ private val TextPrimary     = Color(0xFF1A2E1A)
 private val TextSecondary   = Color(0xFF7A9080)
 
 @Composable
-fun ChecklistScreen(navController: NavHostController, userViewModel: UserViewModel) {
+fun ChecklistScreen(navController: NavHostController, appViewModel: AppViewModel) {
     val habits = listOf("물 마시기", "창문 열기", "1분 스트레칭", "짧은 산책")
     val checkedStates = remember { mutableStateListOf(false, false, false, false) }
     val completedCount = checkedStates.count { it }

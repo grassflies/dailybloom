@@ -16,18 +16,18 @@ sealed class Screen(val route: String, val navIndex: Int) {
 }
 
 @Composable
-fun AppNavigation(userViewModel: UserViewModel) {
+fun AppNavigation(appViewModel: AppViewModel) {
     val navController = rememberNavController()
     NavHost(
         modifier = Modifier,
         navController = navController,
         startDestination = Screen.LoginScreen.route
     ) {
-        composable(Screen.LoginScreen.route) { LoginScreen(navController, userViewModel) }
-        composable(Screen.BloomAIChatScreen.route) { AIChatScreen(navController, userViewModel) }
-        composable(Screen.BloomCalendarScreen.route) { CalendarScreen(navController, userViewModel)}
-        composable(Screen.BloomMainScreen.route) { MainScreen(navController, userViewModel) }
-        composable(Screen.BloomChecklistScreen.route) { ChecklistScreen(navController, userViewModel) }
-        composable(Screen.BloomReportScreen.route) { ReportScreen(navController, userViewModel) }
+        composable(Screen.LoginScreen.route) { LoginScreen(navController, appViewModel) }
+        composable(Screen.BloomAIChatScreen.route) { AIChatScreen(navController, appViewModel) }
+        composable(Screen.BloomCalendarScreen.route) { CalendarScreen(navController, appViewModel)}
+        composable(Screen.BloomMainScreen.route) { MainScreen(navController, appViewModel) }
+        composable(Screen.BloomChecklistScreen.route) { ChecklistScreen(navController, appViewModel) }
+        composable(Screen.BloomReportScreen.route) { ReportScreen(navController, appViewModel) }
     }
 }

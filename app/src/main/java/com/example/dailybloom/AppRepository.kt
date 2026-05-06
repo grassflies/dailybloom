@@ -11,7 +11,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONObject
 
-class UserRepository {
+class AppRepository {
     companion object {
         private val JSON: MediaType = "application/json".toMediaType()
         private val client: OkHttpClient by lazy { OkHttpClient() }

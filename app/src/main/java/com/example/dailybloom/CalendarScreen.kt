@@ -1,7 +1,6 @@
 package com.example.dailybloom
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -35,7 +34,7 @@ private val SundayRed       = Color(0xFFE57373)
 private val AchieveGreen    = Color(0xFF4CAF6E)
 
 @Composable
-fun CalendarScreen(navController: NavHostController, userViewModel: UserViewModel) {
+fun CalendarScreen(navController: NavHostController, appViewModel: AppViewModel) {
     val completedDays = setOf(2, 5, 8, 10, 12, 15, 18, 19, 20, 22, 24, 25, 26)
     val today = 27
     val startDayOfWeek = 3

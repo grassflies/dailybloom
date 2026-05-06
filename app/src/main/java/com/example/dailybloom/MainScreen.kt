@@ -39,7 +39,7 @@ private val TipBackground     = Color(0xFFFFFDE7)
 private val TipBorder         = Color(0xFFFFF176)
 
 @Composable
-fun MainScreen(navController: NavHostController, userViewModel: UserViewModel) {
+fun MainScreen(navController: NavHostController, appViewModel: AppViewModel) {
     Scaffold(
         containerColor = BackgroundColor,
         bottomBar = { BottomNavBar(navController) }
@@ -53,7 +53,7 @@ fun MainScreen(navController: NavHostController, userViewModel: UserViewModel) {
         ) {
             Spacer(Modifier.height(28.dp))
             Text(
-                text = "오늘도 함께해요, ${userViewModel.user.collectAsState().value.nickname}님! \uD83C\uDF31",
+                text = "오늘도 함께해요, ${appViewModel.user.collectAsState().value.nickname}님! \uD83C\uDF31",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary

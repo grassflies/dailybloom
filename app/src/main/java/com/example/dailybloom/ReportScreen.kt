@@ -32,7 +32,7 @@ private val TextSecondary   = Color(0xFF7A9080)
 private val BarColor        = Color(0xFF6BBF85)
 
 @Composable
-fun ReportScreen(navController: NavHostController, userViewModel: UserViewModel) {
+fun ReportScreen(navController: NavHostController, appViewModel: AppViewModel) {
     val weekData = listOf(
         Pair("월", 0.65f),
         Pair("화", 0.90f),

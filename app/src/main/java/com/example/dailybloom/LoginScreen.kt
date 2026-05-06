@@ -53,7 +53,7 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 
 @Composable
-fun LoginScreen(navController: NavHostController, userViewModel: UserViewModel) {
+fun LoginScreen(navController: NavHostController, appViewModel: AppViewModel) {
     val scope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -156,8 +156,8 @@ fun LoginScreen(navController: NavHostController, userViewModel: UserViewModel) 
                         scope.launch {
                             isLoading = true
                             errorMessage = null
-                            userViewModel.loadUser(email)
-                            if (userViewModel.user.value.id != 0) {
+                            appViewModel.loadUser(email)
+                            if (appViewModel.user.value.id != 0) {
                                 navController.navigate(Screen.BloomMainScreen.route)
                             } else {
                                 errorMessage = "이메일 또는 비밀번호가 올바르지 않습니다."

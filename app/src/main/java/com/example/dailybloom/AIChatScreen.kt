@@ -49,7 +49,7 @@ data class Message(
 )
 
 @Composable
-fun AIChatScreen(navController: NavHostController, userViewModel: UserViewModel) {
+fun AIChatScreen(navController: NavHostController, appViewModel: AppViewModel) {
     val messages = remember { mutableStateListOf<Message>() }
     val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
@@ -73,7 +73,7 @@ fun AIChatScreen(navController: NavHostController, userViewModel: UserViewModel)
                             inputText = ""
                             scope.launch {
                                 listState.animateScrollToItem(messages.size-1)
-                                val response = userViewModel.queryLLM(queryText)
+                                val response = appViewModel.queryLLM(queryText)
                                 if (response != null) {
                                     messages.add(Message(response, false))
                                     listState.animateScrollToItem(messages.size-1)
