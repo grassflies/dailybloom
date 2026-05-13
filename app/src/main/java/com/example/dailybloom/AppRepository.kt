@@ -112,6 +112,206 @@ suspend fun apiGetChecklist(user: User): Pair<List<Habit>, List<ChecklistEntry>>
         }
     }
 
+data class GrowthData(
+    val totalCompleted: Int,
+    val perfectDays: Int,
+    val streakDays: Int
+)
+
+suspend fun apiGetGrowthData(userId: Int): GrowthData? = withContext(Dispatchers.IO) {
+    val body    = buildJsonBody("user_id" to userId)
+    val request = buildPostRequest("$BASE_URL/get-growth-data", body)
+    try {
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@withContext null
+            val json = JSONObject(response.body.string())
+            if (json.getInt("status") != 0) return@withContext null
+            GrowthData(
+                totalCompleted = json.getInt("total_completed"),
+                perfectDays    = json.getInt("perfect_days"),
+                streakDays     = json.getInt("streak_days")
+            )
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
+    }
+}
+
+data class WeekDayData(val label: String, val total: Int, val completed: Int) {
+    val rate: Float get() = if (total == 0) 0f else completed.toFloat() / total
+}
+
+data class TrendPoint(val label: String, val rate: Int)
+
+data class HabitStat(
+    val habitId: Int,
+    val name: String,
+    val total: Int,
+    val completed: Int,
+    val rate: Int
+) {
+    val failCount: Int get() = total - completed
+}
+
+data class ReportData(
+    val monthlyRate: Int,
+    val totalCompleted: Int,
+    val weekData: List<WeekDayData>,
+    val trendData: List<TrendPoint>,
+    val habitStats: List<HabitStat>
+)
+
+suspend fun apiGetReport(userId: Int, year: Int, month: Int): ReportData? =
+    withContext(Dispatchers.IO) {
+        val body = buildJsonBody("user_id" to userId, "year" to year, "month" to month)
+        val request = buildPostRequest("$BASE_URL/get-report", body)
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val json = JSONObject(response.body.string())
+                if (json.getInt("status") != 0) return@withContext null
+
+                val weekArr = json.getJSONArray("week_data")
+                val weekData = (0 until weekArr.length()).map {
+                    val o = weekArr.getJSONObject(it)
+                    WeekDayData(o.getString("label"), o.getInt("total"), o.getInt("completed"))
+                }
+
+                val trendArr = json.getJSONArray("trend_data")
+                val trendData = (0 until trendArr.length()).map {
+                    val o = trendArr.getJSONObject(it)
+                    TrendPoint(o.getString("label"), o.getInt("rate"))
+                }
+
+                val habitArr = json.getJSONArray("habit_stats")
+                val habitStats = (0 until habitArr.length()).map {
+                    val o = habitArr.getJSONObject(it)
+                    HabitStat(
+                        habitId   = o.getInt("habit_id"),
+                        name      = o.getString("name"),
+                        total     = o.getInt("total"),
+                        completed = o.getInt("completed"),
+                        rate      = o.getInt("rate")
+                    )
+                }
+
+                ReportData(
+                    monthlyRate    = json.getInt("monthly_rate"),
+                    totalCompleted = json.getInt("total_completed"),
+                    weekData       = weekData,
+                    trendData      = trendData,
+                    habitStats     = habitStats
+                )
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+data class DayCompletion(
+    val date: String,   // "YYYY-MM-DD"
+    val total: Int,
+    val completed: Int
+) {
+    val day: Int get() = date.split("-")[2].toInt()
+    val completionRate: Int get() = if (total == 0) 0 else (completed * 100 / total)
+    val isPerfect: Boolean get() = total > 0 && completed == total
+    val hasActivity: Boolean get() = total > 0
+}
+
+suspend fun apiGetMonthCalendar(userId: Int, year: Int, month: Int): List<DayCompletion>? =
+    withContext(Dispatchers.IO) {
+        val body = buildJsonBody("user_id" to userId, "year" to year, "month" to month)
+        val request = buildPostRequest("$BASE_URL/get-month-calendar", body)
+        try {
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val json = JSONObject(response.body.string())
+                    if (json.getInt("status") == 0) {
+                        val arr = json.getJSONArray("days")
+                        (0 until arr.length()).map {
+                            val obj = arr.getJSONObject(it)
+                            DayCompletion(
+                                date = obj.getString("date"),
+                                total = obj.getInt("total"),
+                                completed = obj.getInt("completed")
+                            )
+                        }
+                    } else null
+                } else null
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+suspend fun apiAddHabit(userId: Int, name: String, description: String, schedule: List<Int>): Habit? =
+    withContext(Dispatchers.IO) {
+        val body = buildJsonBody(
+            "user_id" to userId,
+            "name" to name,
+            "description" to description,
+            "schedule" to org.json.JSONArray(schedule)
+        )
+        val request = buildPostRequest("$BASE_URL/add-habit", body)
+        try {
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val json = JSONObject(response.body.string())
+                    if (json.getInt("status") == 0)
+                        parseHabitFromJSONObject(json.getJSONObject("habit"))
+                    else null
+                } else null
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+suspend fun apiEditHabit(id: Int, userId: Int, name: String, description: String, schedule: List<Int>): Habit? =
+    withContext(Dispatchers.IO) {
+        val body = buildJsonBody(
+            "id" to id,
+            "user_id" to userId,
+            "name" to name,
+            "description" to description,
+            "schedule" to org.json.JSONArray(schedule)
+        )
+        val request = buildPostRequest("$BASE_URL/edit-habit", body)
+        try {
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val json = JSONObject(response.body.string())
+                    if (json.getInt("status") == 0)
+                        parseHabitFromJSONObject(json.getJSONObject("habit"))
+                    else null
+                } else null
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+suspend fun apiRemoveHabit(habitId: Int): Boolean = withContext(Dispatchers.IO) {
+    val body = buildJsonBody("id" to habitId)
+    val request = buildPostRequest("$BASE_URL/remove-habit", body)
+    try {
+        client.newCall(request).execute().use { response ->
+            if (response.isSuccessful)
+                JSONObject(response.body.string()).getInt("status") == 0
+            else false
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+        false
+    }
+}
+
 suspend fun apiToggleEntry(entryId: Int, checked: Boolean): Boolean = withContext(Dispatchers.IO) {
     val body = buildJsonBody("entry_id" to entryId, "checked" to checked)
     val request = buildPostRequest("$BASE_URL/toggle-entry", body)

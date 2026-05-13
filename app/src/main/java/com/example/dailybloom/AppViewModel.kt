@@ -23,6 +23,39 @@ class AppViewModel : ViewModel() {
     private val _entries = MutableStateFlow<List<ChecklistEntry>?>(null)
     val entries: StateFlow<List<ChecklistEntry>?> = _entries.asStateFlow()
 
+    private val _monthCalendar = MutableStateFlow<Map<Int, DayCompletion>>(emptyMap())
+    val monthCalendar: StateFlow<Map<Int, DayCompletion>> = _monthCalendar.asStateFlow()
+
+    private val _growthData = MutableStateFlow<GrowthData?>(null)
+    val growthData: StateFlow<GrowthData?> = _growthData.asStateFlow()
+
+    fun fetchGrowthData() {
+        val user = _user.value ?: return
+        viewModelScope.launch {
+            _growthData.value = apiGetGrowthData(user.id)
+        }
+    }
+
+    private val _reportData = MutableStateFlow<ReportData?>(null)
+    val reportData: StateFlow<ReportData?> = _reportData.asStateFlow()
+
+    fun fetchReport(year: Int, month: Int) {
+        val user = _user.value ?: return
+        viewModelScope.launch {
+            _reportData.value = apiGetReport(user.id, year, month)
+        }
+    }
+
+    fun fetchMonthCalendar(year: Int, month: Int) {
+        val user = _user.value ?: return
+        viewModelScope.launch {
+            val days = apiGetMonthCalendar(user.id, year, month)
+            if (days != null) {
+                _monthCalendar.value = days.associateBy { it.day }
+            }
+        }
+    }
+
     fun login(email: String, password: String) {
         viewModelScope.launch {
             _loginUiState.value = LoginUiState(isLoading = true)
@@ -89,16 +122,51 @@ class AppViewModel : ViewModel() {
         }
     }
 
-    /*
-    suspend fun addHabit(name: String, description: String, schedule: List<Int>) {
-        val user = _user.value ?: return
-        addHabit(user.id, name, description, schedule)
-        refreshHabits()
+    // ── Chat ─────────────────────────────────────────────────────────────────
+
+    private val _chatMessages = MutableStateFlow<List<Message>>(emptyList())
+    val chatMessages: StateFlow<List<Message>> = _chatMessages.asStateFlow()
+
+    private val _isChatLoading = MutableStateFlow(false)
+    val isChatLoading: StateFlow<Boolean> = _isChatLoading.asStateFlow()
+
+    fun sendChatMessage(text: String) {
+        if (text.isBlank() || _isChatLoading.value) return
+        _chatMessages.value = _chatMessages.value + Message(text, isSent = true)
+        _isChatLoading.value = true
+        viewModelScope.launch {
+            val response = apiQueryLLM(text)
+            _chatMessages.value = _chatMessages.value + Message(response, isSent = false)
+            _isChatLoading.value = false
+        }
     }
 
-    suspend fun removeHabit(habitId: Int) {
-        removeHabit(habitId)
-        refreshHabits()
+    fun clearChat() {
+        _chatMessages.value = emptyList()
+        _isChatLoading.value = false
     }
-     */
+
+    // ── Habits ────────────────────────────────────────────────────────────────
+
+    fun addHabit(name: String, description: String, schedule: List<Int>) {
+        val user = _user.value ?: return
+        viewModelScope.launch {
+            apiAddHabit(user.id, name, description, schedule)
+            refreshChecklist()
+        }
+    }
+
+    fun editHabit(id: Int, name: String, description: String, schedule: List<Int>) {
+        val user = _user.value ?: return
+        viewModelScope.launch {
+            apiEditHabit(id, user.id, name, description, schedule)
+            refreshChecklist()
+        }
+    }
+
+    fun deleteHabit(habitId: Int) {
+        viewModelScope.launch {
+            if (apiRemoveHabit(habitId)) refreshChecklist()
+        }
+    }
 }

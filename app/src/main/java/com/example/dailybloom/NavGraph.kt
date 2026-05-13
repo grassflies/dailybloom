@@ -7,13 +7,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 
 sealed class Screen(val route: String) {
-    object LoginScreen: Screen("login")
-    object SignupScreen: Screen("signup")
-    object BloomAIChatScreen: Screen("aichat")
-    object BloomCalendarScreen: Screen("calendar")
-    object BloomMainScreen: Screen("main")
-    object BloomChecklistScreen: Screen("checklist")
-    object BloomReportScreen: Screen("report")
+    object LoginScreen          : Screen("login")
+    object SignupScreen         : Screen("signup")
+    object ForgotPasswordScreen : Screen("forgot_password")
+    object BloomAIChatScreen    : Screen("aichat")
+    object BloomCalendarScreen  : Screen("calendar")
+    object BloomMainScreen      : Screen("main")
+    object BloomChecklistScreen : Screen("checklist")
+    object BloomReportScreen    : Screen("report")
 }
 
 data class BottomNavActions(
@@ -27,6 +28,14 @@ data class BottomNavActions(
 @Composable
 fun AppNavigation(appViewModel: AppViewModel) {
     val navController = rememberNavController()
+
+    fun navigateToLogin() {
+        appViewModel.logout()
+        navController.navigate(Screen.LoginScreen.route) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+
     NavHost(
         modifier = Modifier,
         navController = navController,
@@ -34,56 +43,64 @@ fun AppNavigation(appViewModel: AppViewModel) {
     ) {
         val navActions = BottomNavActions(
             onNavigateToChecklist = { navController.navigate(Screen.BloomChecklistScreen.route) },
-            onNavigateToCalendar = { navController.navigate(Screen.BloomCalendarScreen.route) },
-            onNavigateToMain = { navController.navigate(Screen.BloomMainScreen.route) },
-            onNavigateToChat = { navController.navigate(Screen.BloomAIChatScreen.route) },
-            onNavigateToReport = { navController.navigate(Screen.BloomReportScreen.route) }
+            onNavigateToCalendar  = { navController.navigate(Screen.BloomCalendarScreen.route) },
+            onNavigateToMain      = { navController.navigate(Screen.BloomMainScreen.route) },
+            onNavigateToChat      = { navController.navigate(Screen.BloomAIChatScreen.route) },
+            onNavigateToReport    = { navController.navigate(Screen.BloomReportScreen.route) }
         )
+
         composable(Screen.LoginScreen.route) {
             LoginScreen(
-                onNavigateToMain = { navController.navigate(Screen.BloomMainScreen.route) },
-                onNavigateToSignup = { navController.navigate(Screen.SignupScreen.route) },
-                appViewModel = appViewModel
+                onNavigateToMain           = { navController.navigate(Screen.BloomMainScreen.route) },
+                onNavigateToSignup         = { navController.navigate(Screen.SignupScreen.route) },
+                onNavigateToForgotPassword = { navController.navigate(Screen.ForgotPasswordScreen.route) },
+                appViewModel               = appViewModel
             )
         }
         composable(Screen.SignupScreen.route) {
             SignupScreen(
                 onNavigateToLogin = { navController.popBackStack() },
-                appViewModel = appViewModel
+                appViewModel      = appViewModel
+            )
+        }
+        composable(Screen.ForgotPasswordScreen.route) {
+            ForgotPasswordScreen(
+                onNavigateToLogin = { navController.popBackStack() }
             )
         }
         composable(Screen.BloomAIChatScreen.route) {
             AIChatScreen(
                 currentRoute = Screen.BloomAIChatScreen.route,
-                navActions = navActions,
+                navActions   = navActions,
                 appViewModel = appViewModel
             )
         }
         composable(Screen.BloomCalendarScreen.route) {
             CalendarScreen(
                 currentRoute = Screen.BloomCalendarScreen.route,
-                navActions = navActions,
+                navActions   = navActions,
                 appViewModel = appViewModel
             )
         }
         composable(Screen.BloomMainScreen.route) {
             MainScreen(
                 currentRoute = Screen.BloomMainScreen.route,
-                navActions = navActions,
+                navActions   = navActions,
+                onLogout     = ::navigateToLogin,
                 appViewModel = appViewModel
             )
         }
         composable(Screen.BloomChecklistScreen.route) {
             ChecklistScreen(
                 currentRoute = Screen.BloomChecklistScreen.route,
-                navActions = navActions,
+                navActions   = navActions,
                 appViewModel = appViewModel
             )
         }
         composable(Screen.BloomReportScreen.route) {
             ReportScreen(
                 currentRoute = Screen.BloomReportScreen.route,
-                navActions = navActions,
+                navActions   = navActions,
                 appViewModel = appViewModel
             )
         }

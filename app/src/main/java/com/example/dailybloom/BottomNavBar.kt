@@ -27,27 +27,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.example.dailybloom.ui.theme.Dimens
-
-@Composable
-private fun BottomNavMainItem(imageVector: ImageVector, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(Dimens.IconSizeLarge)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = imageVector,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(Dimens.IconSize)
-        )
-    }
-}
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.dailybloom.ui.theme.*
 
 @Composable
 private fun BottomNavItem(
@@ -65,20 +52,15 @@ private fun BottomNavItem(
         Icon(
             imageVector = imageVector,
             contentDescription = null,
-            tint = if (isSelected)
-                MaterialTheme.colorScheme.primary
-            else
-                MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (isSelected) Green else MutedSecondary,
             modifier = Modifier.size(Dimens.IconSizeSmall)
         )
         Spacer(Modifier.height(Dimens.ExtraSmall))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected)
-                MaterialTheme.colorScheme.primary
-            else
-                MaterialTheme.colorScheme.onSurfaceVariant
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (isSelected) Green else MutedSecondary
         )
     }
 }
@@ -93,9 +75,9 @@ fun BottomNavBar(currentRoute: String?, navActions: BottomNavActions) {
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(Dimens.Small),
+                .padding(top = 20.dp, bottom = Dimens.Small, start = Dimens.Small, end = Dimens.Small),
             horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.Bottom
         ) {
             BottomNavItem(
                 imageVector = Icons.AutoMirrored.Outlined.Chat,
@@ -109,13 +91,44 @@ fun BottomNavBar(currentRoute: String?, navActions: BottomNavActions) {
                 isSelected = currentRoute == Screen.BloomCalendarScreen.route,
                 onClick = { navActions.onNavigateToCalendar() }
             )
-            BottomNavMainItem(
-                imageVector = Icons.Filled.Eco,
-                onClick = { navActions.onNavigateToMain() }
-            )
+
+            // Center raised growth button
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = Dimens.Small)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .shadow(6.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(GreenLight, Green)
+                            )
+                        )
+                        .clickable { navActions.onNavigateToMain() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Eco,
+                        contentDescription = "성장",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+                Spacer(Modifier.height(Dimens.ExtraSmall))
+                Text(
+                    text = "성장",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Green
+                )
+            }
+
             BottomNavItem(
                 imageVector = Icons.AutoMirrored.Outlined.FormatListBulleted,
-                label = "리스트",
+                label = "오늘",
                 isSelected = currentRoute == Screen.BloomChecklistScreen.route,
                 onClick = { navActions.onNavigateToChecklist() }
             )

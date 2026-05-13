@@ -1,61 +1,35 @@
 package com.example.dailybloom
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.dailybloom.ui.theme.DailyBloomTheme
-import com.example.dailybloom.ui.theme.Dimens
+import com.example.dailybloom.ui.theme.*
 
 data class LoginUiState(
     val isLoading: Boolean = false,
@@ -66,6 +40,7 @@ data class LoginUiState(
 fun LoginScreen(
     onNavigateToMain: () -> Unit,
     onNavigateToSignup: () -> Unit,
+    onNavigateToForgotPassword: () -> Unit,
     appViewModel: AppViewModel
 ) {
     val userState by appViewModel.user.collectAsState()
@@ -88,269 +63,319 @@ fun LoginScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            LoginCard(
-                email = email,
-                password = password,
-                isSubmittable = isSubmittable,
-                enabled = !uiState.isLoading,
-                errorMessage = uiState.errorMessage,
-                onEmailChange = { email = it; appViewModel.setLoginUiState() },
-                onPasswordChange = { password = it; appViewModel.setLoginUiState() },
-                onLogin = { appViewModel.login(email, password) },
-                onSignup = { appViewModel.setSignupUiState(); onNavigateToSignup() }
+            .background(
+                Brush.verticalGradient(listOf(GradientStart, BackgroundLight))
             )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(72.dp))
+
+            // Logo
+            Box(
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(GreenLight, Green))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Eco,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(44.dp)
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "DailyBloom",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Medium,
+                color = ForegroundDark
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "매일 조금씩, 싹을 틔우는 시간",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Normal,
+                color = MutedForeground
+            )
+
+            Spacer(Modifier.height(40.dp))
+
+            // Form card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border = BorderStroke(1.dp, Green.copy(alpha = 0.12f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AuthTextField(
+                        value = email,
+                        onValueChange = { email = it; appViewModel.setLoginUiState() },
+                        label = "이메일",
+                        placeholder = "이메일을 입력하세요",
+                        isError = uiState.errorMessage != null,
+                        enabled = !uiState.isLoading,
+                        keyboardType = KeyboardType.Email
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    AuthPasswordField(
+                        value = password,
+                        onValueChange = { password = it; appViewModel.setLoginUiState() },
+                        label = "비밀번호",
+                        placeholder = "비밀번호를 입력하세요",
+                        isError = uiState.errorMessage != null,
+                        enabled = !uiState.isLoading
+                    )
+
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Text(
+                            text = "비밀번호를 잊으셨나요?",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = if (!uiState.isLoading) Green else MutedForeground,
+                            modifier = Modifier
+                                .padding(vertical = 8.dp)
+                                .then(
+                                    if (!uiState.isLoading)
+                                        Modifier.clickable { onNavigateToForgotPassword() }
+                                    else Modifier
+                                )
+                        )
+                    }
+
+                    AnimatedVisibility(visible = uiState.errorMessage != null) {
+                        uiState.errorMessage?.let {
+                            AuthErrorBox(message = it)
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
+
+                    AuthPrimaryButton(
+                        label = "로그인",
+                        enabled = isSubmittable,
+                        isLoading = uiState.isLoading,
+                        onClick = { appViewModel.login(email, password) }
+                    )
+
+                    Spacer(Modifier.height(20.dp))
+                    HorizontalDivider(color = Green.copy(alpha = 0.12f))
+                    Spacer(Modifier.height(20.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "계정이 없으신가요?",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = MutedForeground
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "회원가입",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (!uiState.isLoading) Green else MutedForeground,
+                            modifier = if (!uiState.isLoading)
+                                Modifier.clickable { appViewModel.setSignupUiState(); onNavigateToSignup() }
+                            else Modifier
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(40.dp))
         }
+
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
             snackbar = { data ->
                 Snackbar(
                     snackbarData = data,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = Green,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(16.dp)
                 )
             }
         )
     }
 }
 
-@Composable
-private fun LoginCard(
-    email: String,
-    password: String,
-    isSubmittable: Boolean,
-    enabled: Boolean,
-    errorMessage: String?,
-    onEmailChange: (String) -> Unit,
-    onPasswordChange: (String) -> Unit,
-    onLogin: () -> Unit,
-    onSignup: () -> Unit
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Dimens.Large),
-        shape = RoundedCornerShape(Dimens.CardCornerRadius),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(Dimens.Large),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val isError = errorMessage != null
-            LoginHeader()
-            Spacer(Modifier.height(Dimens.Medium))
-            EmailField(
-                value = email,
-                isError = isError,
-                enabled = enabled,
-                onValueChange = onEmailChange
-            )
-            Spacer(Modifier.height(Dimens.Medium))
-            PasswordField(
-                value = password,
-                isError = isError,
-                enabled = enabled,
-                onValueChange = onPasswordChange
-            )
-            ForgotPasswordButton(enabled)
-            LoginErrorMessage(errorMessage)
-            LoginButton(
-                isSubmittable = isSubmittable,
-                enabled = enabled,
-                onLogin = onLogin
-            )
-            Spacer(Modifier.height(Dimens.Normal))
-            HorizontalDivider(modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(Dimens.Normal))
-            LoginFooter(
-                enabled = enabled,
-                onSignup = onSignup
-            )
-        }
-    }
-}
+// ── Shared auth field components ──────────────────────────────────────────────
 
 @Composable
-private fun LoginHeader() {
-    Box(
-        modifier = Modifier
-            .size(Dimens.IconContainerSize)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Eco,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(Dimens.IconSize)
-        )
-    }
-    Spacer(Modifier.height(Dimens.ExtraSmall))
-    Text(
-        text = "DailyBloom",
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Medium
-    )
-    Text(
-        text = "매일 조금씩, 싹을 틔우는 시간",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
-}
-
-@Composable
-private fun EmailField(
+internal fun AuthTextField(
     value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
     isError: Boolean,
     enabled: Boolean,
-    onValueChange: (String) -> Unit
+    keyboardType: KeyboardType = KeyboardType.Text
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text("이메일") },
-        placeholder = { Text("이메일을 입력하세요") },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        label = { Text(label) },
+        placeholder = {
+            Text(
+                text = placeholder,
+                fontWeight = FontWeight.Normal,
+                color = MutedSecondary
+            )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         isError = isError,
         enabled = enabled,
         singleLine = true,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = InputBorder,
+            focusedBorderColor = Green,
+            errorBorderColor = ErrorRed,
+            unfocusedContainerColor = Color.White,
+            focusedContainerColor = Color.White,
+            errorContainerColor = Color.White,
+            unfocusedLabelColor = MutedForeground,
+            focusedLabelColor = Green,
+            errorLabelColor = ErrorRed,
+            cursorColor = Green
+        )
     )
 }
 
 @Composable
-private fun PasswordField(
+internal fun AuthPasswordField(
     value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
     isError: Boolean,
-    enabled: Boolean,
-    onValueChange: (String) -> Unit
+    enabled: Boolean
 ) {
     var visible by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text("비밀번호") },
-        placeholder = { Text("비밀번호를 입력하세요") },
+        label = { Text(label) },
+        placeholder = {
+            Text(
+                text = placeholder,
+                fontWeight = FontWeight.Normal,
+                color = MutedSecondary
+            )
+        },
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }) {
                 Icon(
                     imageVector = if (visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                    contentDescription = null
+                    contentDescription = null,
+                    tint = MutedForeground,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         },
         isError = isError,
         enabled = enabled,
         singleLine = true,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = InputBorder,
+            focusedBorderColor = Green,
+            errorBorderColor = ErrorRed,
+            unfocusedContainerColor = Color.White,
+            focusedContainerColor = Color.White,
+            errorContainerColor = Color.White,
+            unfocusedLabelColor = MutedForeground,
+            focusedLabelColor = Green,
+            errorLabelColor = ErrorRed,
+            cursorColor = Green
+        )
     )
 }
 
 @Composable
-private fun ForgotPasswordButton(enabled: Boolean) {
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        TextButton(onClick = { /* TODO */ }, enabled = enabled) {
-            Text(
-                text = "비밀번호를 잊으셨나요?",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled)
-                    MaterialTheme.colorScheme.primary
-                else
-                    MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun LoginErrorMessage(errorMessage: String?) {
-    AnimatedVisibility(visible = errorMessage != null) {
-        errorMessage?.let {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(Dimens.ErrorCornerRadius),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(Dimens.Normal)
-                )
-            }
-            Spacer(Modifier.height(Dimens.Small))
-        }
-    }
-}
-
-@Composable
-private fun LoginButton(
-    isSubmittable: Boolean,
-    enabled: Boolean,
-    onLogin: () -> Unit
-) {
-    Button(
-        onClick = onLogin,
-        enabled = isSubmittable,
+internal fun AuthErrorBox(message: String) {
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(Dimens.ButtonHeight),
-        shape = RoundedCornerShape(Dimens.ButtonCornerRadius)
+            .clip(RoundedCornerShape(12.dp))
+            .background(ErrorRed.copy(alpha = 0.08f))
     ) {
-        if (!enabled) {
+        Text(
+            text = message,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            color = ErrorRed,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+internal fun AuthPrimaryButton(
+    label: String,
+    enabled: Boolean,
+    isLoading: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (enabled) Green else ButtonDisabled)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isLoading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(Dimens.LoadingIndicatorSize),
-                strokeWidth = Dimens.LoadingIndicatorStroke,
-                color = MaterialTheme.colorScheme.onPrimary
+                modifier = Modifier.size(20.dp),
+                color = Color.White,
+                strokeWidth = 2.dp
             )
         } else {
             Text(
-                text = "로그인",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
+                text = label,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White
             )
         }
     }
 }
 
-@Composable
-private fun LoginFooter(enabled: Boolean, onSignup: () -> Unit) {
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "계정이 없으신가요?",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.width(Dimens.ExtraSmall))
-        Text(
-            text = "회원가입",
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = if (enabled)
-                MaterialTheme.colorScheme.primary
-            else
-                MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = if (enabled) Modifier.clickable(onClick = onSignup) else Modifier
-        )
-    }
-}
-
-@Preview(showBackground = true)
+@Preview(showBackground = true, showSystemUi = true)
 @Composable
 private fun LoginScreenPreview() {
-    DailyBloomTheme { LoginScreen({}, {}, viewModel()) }
+    com.example.dailybloom.ui.theme.DailyBloomTheme {
+        LoginScreen({}, {}, {}, viewModel())
+    }
 }
