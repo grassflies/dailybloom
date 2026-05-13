@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.runtime.collectAsState
+import com.example.dailybloom.ui.theme.DailyBloomTheme
 
 private val BackgroundColor   = Color(0xFFF2F7F2)
 private val CardColor         = Color(0xFFFFFFFF)
@@ -39,10 +40,20 @@ private val TipBackground     = Color(0xFFFFFDE7)
 private val TipBorder         = Color(0xFFFFF176)
 
 @Composable
-fun MainScreen(navController: NavHostController, appViewModel: AppViewModel) {
+fun MainScreen(
+    currentRoute: String,
+    navActions: BottomNavActions,
+    appViewModel: AppViewModel
+) {
+    val userState = appViewModel.user.collectAsState()
     Scaffold(
         containerColor = BackgroundColor,
-        bottomBar = { BottomNavBar(navController) }
+        bottomBar = {
+            BottomNavBar(
+                currentRoute = currentRoute,
+                navActions = navActions
+            )
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -52,36 +63,31 @@ fun MainScreen(navController: NavHostController, appViewModel: AppViewModel) {
                 .padding(horizontal = 20.dp)
         ) {
             Spacer(Modifier.height(28.dp))
-            Text(
-                text = "오늘도 함께해요, ${appViewModel.user.collectAsState().value.nickname}님! \uD83C\uDF31",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "작은 습관들이 모여 아름다운 나무가 되어요",
-                fontSize = 14.sp,
-                color = TextSecondary
-            )
+            MainScreenHeader(username = userState.value?.username)
             Spacer(Modifier.height(20.dp))
-            TreeGrowthCard(
-                stage = 3,
-                daysCompleted = 18,
-                totalDays = 30
-            )
+            TreeGrowthCard(stage = 3, daysCompleted = 18, totalDays = 30)
             Spacer(Modifier.height(16.dp))
-            StatsRow(
-                todayHabit = "3/4",
-                streak = "7일",
-                badges = "5개"
-            )
+            StatsRow(todayHabit = "3/4", streak = "7일", badges = "5개")
             Spacer(Modifier.height(16.dp))
-            GrowthTipCard(
-                tip = "매일 작은 습관을 완료할 때마다 새싹이 자라요. 다음 단계까지 12일 남았어요. 꾸준히 실천하면 아름다운 나무로 성장할 거예요!"
-            )
+            GrowthTipCard(tip = "매일 작은 습관을 완료할 때마다 새싹이 자라요. 다음 단계까지 12일 남았어요. 꾸준히 실천하면 아름다운 나무로 성장할 거예요!")
         }
     }
+}
+
+@Composable
+private fun MainScreenHeader(username: String?) {
+    Text(
+        text = "오늘도 함께해요, ${username}님! \uD83C\uDF31",
+        fontSize = 26.sp,
+        fontWeight = FontWeight.Bold,
+        color = TextPrimary
+    )
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = "작은 습관들이 모여 아름다운 나무가 되어요",
+        fontSize = 14.sp,
+        color = TextSecondary
+    )
 }
 
 @Composable
@@ -321,5 +327,5 @@ fun GrowthTipCard(tip: String) {
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
 fun MainScreenPreview() {
-    MaterialTheme { MainScreen(rememberNavController(), viewModel()) }
+    DailyBloomTheme { MainScreen("", BottomNavActions({}, {}, {}, {}, {}), viewModel()) }
 }

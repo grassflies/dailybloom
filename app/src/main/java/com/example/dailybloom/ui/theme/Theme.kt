@@ -1,6 +1,5 @@
 package com.example.dailybloom.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,35 +8,49 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+val LightColorScheme = lightColorScheme(
+    primary = Green,
+    onPrimary = Color.White,
+    secondary = GreenLight,
+    onSecondary = ForegroundDark,
+    tertiary = GreenLightest,
+    onTertiary = ForegroundDark,
+    background = BackgroundLight,
+    onBackground = ForegroundDark,
+    surface = Color.White,
+    onSurface = ForegroundDark,
+    surfaceVariant = SurfaceLight,
+    onSurfaceVariant = MutedForeground,
+    error = ErrorRed,
+    onError = Color.White,
+    outline = Green.copy(alpha = 0.15f)
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
+val DarkColorScheme = darkColorScheme(
+    primary = Color.White,
+    onPrimary = ForegroundDark,
+    secondary = SurfaceDark,
     onSecondary = Color.White,
+    tertiary = SurfaceDark,
     onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    background = BackgroundDark,
+    onBackground = Color.White,
+    surface = BackgroundDark,
+    onSurface = Color.White,
+    surfaceVariant = SurfaceDark,
+    onSurfaceVariant = MutedForegroundDark,
+    error = ErrorRedDark,
+    onError = ErrorRed,
+    outline = SurfaceDark
 )
 
 @Composable
 fun DailyBloomTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {

@@ -34,7 +34,7 @@ private val SundayRed       = Color(0xFFE57373)
 private val AchieveGreen    = Color(0xFF4CAF6E)
 
 @Composable
-fun CalendarScreen(navController: NavHostController, appViewModel: AppViewModel) {
+fun CalendarScreen(currentRoute: String, navActions: BottomNavActions, appViewModel: AppViewModel) {
     val completedDays = setOf(2, 5, 8, 10, 12, 15, 18, 19, 20, 22, 24, 25, 26)
     val today = 27
     val startDayOfWeek = 3
@@ -42,7 +42,7 @@ fun CalendarScreen(navController: NavHostController, appViewModel: AppViewModel)
 
     Scaffold(
         containerColor = BackgroundColor,
-        bottomBar = { BottomNavBar(navController) }
+        bottomBar = { BottomNavBar(currentRoute, navActions) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -228,10 +228,4 @@ private fun AchievementRow(
         Text(text = label, fontSize = 14.sp, color = TextSecondary)
         Text(text = value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = valueColor)
     }
-}
-
-@Preview(showBackground = true, showSystemUi = true)
-@Composable
-fun CalendarScreenPreview() {
-    MaterialTheme { CalendarScreen(rememberNavController(), viewModel()) }
 }

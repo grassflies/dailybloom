@@ -32,7 +32,7 @@ private val TextSecondary   = Color(0xFF7A9080)
 private val BarColor        = Color(0xFF6BBF85)
 
 @Composable
-fun ReportScreen(navController: NavHostController, appViewModel: AppViewModel) {
+fun ReportScreen(currentRoute: String, navActions: BottomNavActions, appViewModel: AppViewModel) {
     val weekData = listOf(
         Pair("월", 0.65f),
         Pair("화", 0.90f),
@@ -51,7 +51,7 @@ fun ReportScreen(navController: NavHostController, appViewModel: AppViewModel) {
 
     Scaffold(
         containerColor = BackgroundColor,
-        bottomBar = { BottomNavBar(navController) }
+        bottomBar = { BottomNavBar(currentRoute, navActions) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -255,10 +255,4 @@ private fun CategoryCard(item: CategoryItem) {
             )
         }
     }
-}
-
-@Preview(showBackground = true, showSystemUi = true)
-@Composable
-fun ReportScreenPreview() {
-    MaterialTheme { ReportScreen(rememberNavController(), viewModel()) }
 }

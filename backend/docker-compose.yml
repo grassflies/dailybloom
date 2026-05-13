@@ -1,5 +1,8 @@
 name: dailybloom
 
+volumes:
+  postgres_data:
+
 services:
   database:
     build:
@@ -10,6 +13,8 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     ports:
       - 5432:5432
+    volumes:
+      - postgres_data:/var/lib/postgresql/
     networks:
       - db-conn
 

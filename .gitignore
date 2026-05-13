@@ -1,3 +1,4 @@
+/backend/llm_storage
 build/
 */build/
 .gradle/
