@@ -1,3 +1,5 @@
+/backend/llm_storage
+/figma_example
 build/
 */build/
 .gradle/

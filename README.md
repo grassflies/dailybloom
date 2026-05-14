@@ -69,12 +69,6 @@
 
 ---
 
-## 🧭 시스템 구성
-
-<img width="1171" height="691" alt="base" src="https://github.com/user-attachments/assets/7092a004-42b4-4e04-bc17-32d106009670" />
-
----
-
 ## 👨🏻‍💻 기술 스택
 
 ### 개발 도구
@@ -149,12 +143,6 @@
 - 주요 성공 습관
 - 주요 실패 습관
 
-### 초기 데이터베이스 관계도
-
-<img width="692" height="810" alt="db_initial" src="https://github.com/user-attachments/assets/1b516545-da30-40ec-b6a2-e195a3443c7b" />
-
----
-
 ## 📅 개발 일정
 
 ### 1단계. 기획 및 요구사항 분석
@@ -190,20 +178,6 @@
 - 오류 수정
 - 발표 자료 제작
 - 최종 보고서 작성
-
-### 예시 인터페이스
-
-<img width="240" alt="KakaoTalk_20260330_003453565_03" src="https://github.com/user-attachments/assets/1884defc-2950-4bb2-8103-50ef8dc6eb0f" />
-<img width="240" alt="KakaoTalk_20260330_003453565_02" src="https://github.com/user-attachments/assets/5b1f49fe-48fb-4618-9703-301411aca573" />
-<img width="240" alt="KakaoTalk_20260330_003453565_01" src="https://github.com/user-attachments/assets/1169a950-ee72-47db-be97-21d56b72c990" />
-<img width="240" alt="KakaoTalk_20260330_003453565" src="https://github.com/user-attachments/assets/24523669-5996-461f-9d1f-98985a2f393e" />
-<img width="240" alt="KakaoTalk_20260330_003453565_04" src="https://github.com/user-attachments/assets/0f2185f6-9b18-4bcc-828d-078d0fe74995" />
-
-### 개발 일정표
-
-<p align="center">
-  <img width="900" alt="개발일정표" src="https://github.com/user-attachments/assets/0e17cc19-298e-4a94-83e9-946ef9f56433" />
-</p>
 
 ---
 

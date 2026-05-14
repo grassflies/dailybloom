@@ -1,9 +1,9 @@
 package com.example.dailybloom
 
-class User (
+data class User(
     val id: Int,
     val email: String,
-    val nickname: String
+    val username: String,
+    val createdAt: String,
+    val isFirstLogin: Boolean = true
 )
-
-val emptyUser = User(0, "", "")
