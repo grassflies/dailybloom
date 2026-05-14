@@ -71,3 +71,10 @@ CREATE TABLE chat_messages (
 	content TEXT NOT NULL,
 	created_at TIMESTAMP DEFAULT NOW()
 );
+
+CREATE TABLE chat_summaries (
+	id SERIAL PRIMARY KEY,
+	user_id INT NOT NULL REFERENCES users(id),
+	summary TEXT NOT NULL,
+	created_at TIMESTAMP DEFAULT NOW()
+);

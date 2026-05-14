@@ -1,9 +1,13 @@
 import os
+import threading
 import psycopg2
 import ollama
 from flask import Flask, request, jsonify
 from psycopg2.extras import RealDictCursor
 from datetime import date, datetime, timedelta
+
+_RAW_WINDOW = 10     # recent messages always passed verbatim to the model
+_SUMMARY_EVERY = 20  # regenerate summary after every N total messages
 
 def get_conn_obj():
     try:
@@ -464,15 +468,27 @@ def get_llm_response():
                     (user_id, message_text)
                 )
 
-                # Keep the last 40 messages to stay within the model's context
+                curs.execute(
+                    "SELECT COUNT(*) AS cnt FROM chat_messages WHERE user_id = %s",
+                    (user_id,)
+                )
+                total_messages = curs.fetchone()['cnt']
+
+                curs.execute(
+                    "SELECT summary FROM chat_summaries WHERE user_id = %s ORDER BY created_at DESC LIMIT 1",
+                    (user_id,)
+                )
+                summary_row = curs.fetchone()
+                summary_text = summary_row['summary'] if summary_row else None
+
                 curs.execute(
                     """
                     SELECT role, content FROM chat_messages
                     WHERE user_id = %s
                     ORDER BY created_at DESC
-                    LIMIT 40
+                    LIMIT %s
                     """,
-                    (user_id,)
+                    (user_id, _RAW_WINDOW)
                 )
                 history = list(reversed(curs.fetchall()))
                 conn.commit()
@@ -490,8 +506,10 @@ def get_llm_response():
         f"당신은 DailyBloom의 AI 습관 코치입니다. 사용자의 습관 형성을 친절하게 도와주세요.\n\n"
         f"사용자 이름: {username}\n\n"
         f"현재 활성 습관:\n{habits_text}\n\n"
-        f"항상 한국어로 답변하고, 따뜻하고 격려하는 톤을 유지해주세요."
     )
+    if summary_text:
+        system_prompt += f"이전 대화 요약:\n{summary_text}\n\n"
+    system_prompt += "항상 한국어로 답변하고, 따뜻하고 격려하는 톤을 유지해주세요."
 
     _FALLBACK = "죄송해요, 지금은 응답하기 어려워요. 잠시 후 다시 시도해 주세요."
 
@@ -519,9 +537,64 @@ def get_llm_response():
                 )
                 conn.commit()
 
+        # total_messages was counted after the user message; +1 accounts for the assistant reply
+        if (total_messages + 1) % _SUMMARY_EVERY == 0:
+            threading.Thread(
+                target=_summarize_chat,
+                args=(user_id, ollama_client),
+                daemon=True
+            ).start()
+
         return jsonify({"status": 0, "message": assistant_reply}), 200
     except Exception:
         return jsonify({"status": 0, "message": _FALLBACK}), 200
+
+
+def _summarize_chat(user_id, ollama_client):
+    try:
+        with get_conn_obj() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as curs:
+                curs.execute(
+                    "SELECT role, content FROM chat_messages WHERE user_id = %s ORDER BY created_at",
+                    (user_id,)
+                )
+                all_msgs = curs.fetchall()
+
+                curs.execute(
+                    "SELECT summary FROM chat_summaries WHERE user_id = %s ORDER BY created_at DESC LIMIT 1",
+                    (user_id,)
+                )
+                existing_row = curs.fetchone()
+                existing_summary = existing_row['summary'] if existing_row else "없음"
+
+        conversation_text = '\n'.join(
+            f"{'사용자' if m['role'] == 'user' else 'AI'}: {m['content']}"
+            for m in all_msgs
+        )
+        summary_prompt = (
+            f"다음은 사용자와 AI 습관 코치의 대화입니다. 핵심 내용을 3~5문장으로 요약해 주세요. "
+            f"사용자의 습관 목표, 진행 상황, 주요 결정사항을 포함해 주세요.\n\n"
+            f"이전 요약: {existing_summary}\n\n"
+            f"대화:\n{conversation_text}"
+        )
+
+        resp = ollama_client.chat(
+            model='gemma3:1b-it-qat',
+            messages=[{'role': 'user', 'content': summary_prompt}]
+        )
+        new_summary = resp['message']['content'].strip()
+        if not new_summary:
+            return
+
+        with get_conn_obj() as conn:
+            with conn.cursor() as curs:
+                curs.execute(
+                    "INSERT INTO chat_summaries (user_id, summary) VALUES (%s, %s)",
+                    (user_id, new_summary)
+                )
+                conn.commit()
+    except Exception:
+        pass
 
 
 @app.route('/get-chat-messages', methods=['POST'])
@@ -561,6 +634,7 @@ def clear_chat():
         with conn.cursor() as curs:
             try:
                 curs.execute("DELETE FROM chat_messages WHERE user_id = %s", (user_id,))
+                curs.execute("DELETE FROM chat_summaries WHERE user_id = %s", (user_id,))
                 conn.commit()
                 return jsonify({"status": 0}), 200
             except Exception:
