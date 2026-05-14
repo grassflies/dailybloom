@@ -63,3 +63,11 @@ CREATE TABLE recommendations (
 	criteria_summary TEXT,
 	suggested_habits TEXT
 );
+
+CREATE TABLE chat_messages (
+	id SERIAL PRIMARY KEY,
+	user_id INT NOT NULL REFERENCES users(id),
+	role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+	content TEXT NOT NULL,
+	created_at TIMESTAMP DEFAULT NOW()
+);

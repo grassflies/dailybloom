@@ -444,13 +444,128 @@ def toggle_entry():
 @app.route('/query-llm', methods=['POST'])
 def get_llm_response():
     data = request.get_json()
+    user_id = data.get('user_id')
+    message_text = data.get('message') or data.get('query', '')
+
+    with get_conn_obj() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as curs:
+            try:
+                curs.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+                user_row = curs.fetchone()
+
+                curs.execute(
+                    "SELECT name, description FROM habits WHERE user_id = %s AND deleted_at IS NULL",
+                    (user_id,)
+                )
+                habits = curs.fetchall()
+
+                curs.execute(
+                    "INSERT INTO chat_messages (user_id, role, content) VALUES (%s, 'user', %s)",
+                    (user_id, message_text)
+                )
+
+                # Keep the last 40 messages to stay within the model's context
+                curs.execute(
+                    """
+                    SELECT role, content FROM chat_messages
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT 40
+                    """,
+                    (user_id,)
+                )
+                history = list(reversed(curs.fetchall()))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                return jsonify({"status": -1}), 500
+
+    username = user_row['username'] if user_row else '사용자'
+    if habits:
+        habits_text = '\n'.join(f"- {h['name']}: {h['description'] or '설명 없음'}" for h in habits)
+    else:
+        habits_text = "현재 등록된 습관이 없습니다."
+
+    system_prompt = (
+        f"당신은 DailyBloom의 AI 습관 코치입니다. 사용자의 습관 형성을 친절하게 도와주세요.\n\n"
+        f"사용자 이름: {username}\n\n"
+        f"현재 활성 습관:\n{habits_text}\n\n"
+        f"항상 한국어로 답변하고, 따뜻하고 격려하는 톤을 유지해주세요."
+    )
+
+    _FALLBACK = "죄송해요, 지금은 응답하기 어려워요. 잠시 후 다시 시도해 주세요."
+
     try:
-        message = {'role': 'user', 'content': data['query']}
-        client = ollama.Client(f"http://{os.environ['OLLAMA_HOST']}:{os.environ['OLLAMA_DEFAULT_PORT']}")
-        response = client.chat(model='gemma3:1b-it-qat', messages=[message])
-        return jsonify({"status": 0, "message": response['message']['content']}), 200
+        ollama_messages = [{'role': 'system', 'content': system_prompt}]
+        ollama_messages += [{'role': row['role'], 'content': row['content']} for row in history]
+
+        ollama_client = ollama.Client(f"http://{os.environ['OLLAMA_HOST']}:{os.environ['OLLAMA_DEFAULT_PORT']}")
+
+        assistant_reply = ""
+        for _ in range(2):
+            resp = ollama_client.chat(model='gemma3:1b-it-qat', messages=ollama_messages)
+            assistant_reply = resp['message']['content'].strip()
+            if assistant_reply:
+                break
+
+        if not assistant_reply:
+            assistant_reply = _FALLBACK
+
+        with get_conn_obj() as conn:
+            with conn.cursor() as curs:
+                curs.execute(
+                    "INSERT INTO chat_messages (user_id, role, content) VALUES (%s, 'assistant', %s)",
+                    (user_id, assistant_reply)
+                )
+                conn.commit()
+
+        return jsonify({"status": 0, "message": assistant_reply}), 200
     except Exception:
-        return jsonify({"status": -1}), 500
+        return jsonify({"status": 0, "message": _FALLBACK}), 200
+
+
+@app.route('/get-chat-messages', methods=['POST'])
+def get_chat_messages():
+    data = request.get_json()
+    user_id = data['user_id']
+
+    with get_conn_obj() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as curs:
+            try:
+                curs.execute(
+                    "SELECT role, content, created_at FROM chat_messages WHERE user_id = %s ORDER BY created_at",
+                    (user_id,)
+                )
+                rows = curs.fetchall()
+                return jsonify({
+                    "status": 0,
+                    "messages": [
+                        {
+                            "role": row['role'],
+                            "content": row['content'],
+                            "created_at": row['created_at'].strftime('%Y-%m-%d %H:%M:%S')
+                        }
+                        for row in rows
+                    ]
+                }), 200
+            except Exception:
+                return jsonify({"status": -1}), 500
+
+
+@app.route('/clear-chat', methods=['POST'])
+def clear_chat():
+    data = request.get_json()
+    user_id = data['user_id']
+
+    with get_conn_obj() as conn:
+        with conn.cursor() as curs:
+            try:
+                curs.execute("DELETE FROM chat_messages WHERE user_id = %s", (user_id,))
+                conn.commit()
+                return jsonify({"status": 0}), 200
+            except Exception:
+                conn.rollback()
+                return jsonify({"status": -1}), 500
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)

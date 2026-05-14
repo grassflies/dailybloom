@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 class AppViewModel : ViewModel() {
     private val _loginUiState = MutableStateFlow(LoginUiState())
@@ -68,6 +70,7 @@ class AppViewModel : ViewModel() {
                     val userData = apiGetChecklist(it)
                     _habits.value = userData?.first
                     _entries.value = userData?.second
+                    loadChatHistory(it.id)
                 }
                 _loginUiState.value = LoginUiState()
             }
@@ -107,6 +110,7 @@ class AppViewModel : ViewModel() {
         _user.value = null
         _habits.value = null
         _entries.value = null
+        _chatMessages.value = emptyList()
     }
 
     fun toggleEntry(entryId: Int, checked: Boolean) {
@@ -130,20 +134,44 @@ class AppViewModel : ViewModel() {
     private val _isChatLoading = MutableStateFlow(false)
     val isChatLoading: StateFlow<Boolean> = _isChatLoading.asStateFlow()
 
+    private fun parseChatTimestamp(createdAt: String): String = try {
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        val date = sdf.parse(createdAt.take(19))
+        SimpleDateFormat("a h:mm", Locale.KOREAN).format(date!!)
+    } catch (e: Exception) {
+        ""
+    }
+
+    private fun loadChatHistory(userId: Int) {
+        viewModelScope.launch {
+            val history = apiGetChatMessages(userId) ?: return@launch
+            _chatMessages.value = history.map { msg ->
+                Message(
+                    text = msg.content,
+                    isSent = msg.role == "user",
+                    timestamp = parseChatTimestamp(msg.createdAt)
+                )
+            }
+        }
+    }
+
     fun sendChatMessage(text: String) {
+        val user = _user.value ?: return
         if (text.isBlank() || _isChatLoading.value) return
         _chatMessages.value = _chatMessages.value + Message(text, isSent = true)
         _isChatLoading.value = true
         viewModelScope.launch {
-            val response = apiQueryLLM(text)
+            val response = apiQueryLLM(user.id, text)
             _chatMessages.value = _chatMessages.value + Message(response, isSent = false)
             _isChatLoading.value = false
         }
     }
 
     fun clearChat() {
+        val user = _user.value ?: return
         _chatMessages.value = emptyList()
         _isChatLoading.value = false
+        viewModelScope.launch { apiClearChat(user.id) }
     }
 
     // ── Habits ────────────────────────────────────────────────────────────────
