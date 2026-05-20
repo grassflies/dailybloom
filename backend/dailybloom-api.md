@@ -55,11 +55,11 @@ Base URL: `http://<host>:8080`
 
 ### POST `/find-user`
 
-이메일을 사용하여 사용자를 검색.
+이메일과 비밀번호를 사용하여 사용자를 검색.
 
 **Request body**
 ```json
-{ "email": "danwoong@email.com" }
+{ "email": "danwoong@email.com", "password": "dan" }
 ```
 
 **Response `200`** - 사용자 검색에 성공한 경우이며, 사용자 정보를 반환합니다.
@@ -253,19 +253,37 @@ Base URL: `http://<host>:8080`
 
 ### POST `/query-llm`
 
-LLM 모델에 질의를 보내고 답장을 받습니다.
+LLM 모델에 질의를 보내고 Server-Sent Events(SSE) 스트림으로 응답을 받습니다. 응답은 토큰 단위로 순차적으로 전송됩니다.
+
+LLM은 다음 정보를 컨텍스트로 제공받습니다:
+- 사용자 이름
+- 현재 활성 습관 목록 (이름, 설명)
+- 오늘의 체크리스트 상태 (완료/미완료)
+- 최근 30일 습관별 달성률
+- 이전 대화 요약 (존재하는 경우)
+- 최근 10개 메시지 원문
 
 **Request body**
 ```json
-{ "query": "오늘 뭘 하면 좋을까?" }
+{ "user_id": 1, "message": "오늘 뭘 하면 좋을까?" }
 ```
 
-**Response `200`** - 성공적으로 답장을 받은 경우입니다.
-```json
-{ "status": 0, "message": "가벼운 산책은 어떤가요?" }
+**Response** - `Content-Type: text/event-stream`
+
+토큰이 생성될 때마다 다음 형식으로 전송됩니다:
+```
+data: {"t": "가벼운 "}
+
+data: {"t": "산책은 "}
+
+data: {"t": "어떤가요?"}
+
+data: [DONE]
 ```
 
-**Response `500`** - 모델 질의에 실패했음을 의미합니다.
+스트림이 종료되면 `data: [DONE]` 이벤트가 전송됩니다.
+
+**Response `500`** - 요청 처리에 실패한 경우입니다 (DB 오류 등).
 ```json
 { "status": -1 }
 ```

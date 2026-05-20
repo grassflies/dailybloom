@@ -8,16 +8,16 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 private val JSON = "application/json".toMediaType()
 private val client: OkHttpClient by lazy { OkHttpClient() }
-private val BASE_URL = "http://192.168.55.97:8080"
-/*
-IMPORTANT NOTE:
-The ip portion of BASE_URL should be 10.0.2.2 if you are using the emulator.
-Otherwise, make sure that your device is connected under the same network as the host, and use the host's local ip.
-Please be cautious to not commit code containing your local ip.
- */
+private val llmClient: OkHttpClient by lazy {
+    OkHttpClient.Builder()
+        .readTimeout(3, TimeUnit.MINUTES)
+        .build()
+}
+private val BASE_URL = "https://kcits970.org/"
 
 suspend fun apiRequestSignup(email: String, username: String, password: String): User? =
     withContext(Dispatchers.IO) {
@@ -362,20 +362,68 @@ private fun parseChecklistEntryFromJSONObject(jsonObject: JSONObject): Checklist
     )
 }
 
-// the LLM api needs some adjustments, keep in mind that this design isn't very good.
-suspend fun apiQueryLLM(query: String): String = withContext(Dispatchers.IO) {
-    val body = buildJsonBody("query" to query)
+suspend fun apiQueryLLM(userId: Int, message: String, onToken: (String) -> Unit) = withContext(Dispatchers.IO) {
+    val body = buildJsonBody("user_id" to userId, "message" to message)
     val request = buildPostRequest("$BASE_URL/query-llm", body)
     try {
-        client.newCall(request).execute().use { response ->
-            if (response.isSuccessful) {
-                val jsonObject = JSONObject(response.body.string())
-                jsonObject.optString("message")
-            } else ""
+        llmClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                onToken("서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.")
+                return@withContext
+            }
+            val source = response.body.source()
+            while (!source.exhausted()) {
+                val line = source.readUtf8Line() ?: break
+                if (!line.startsWith("data: ")) continue
+                val payload = line.removePrefix("data: ")
+                if (payload == "[DONE]") break
+                val token = JSONObject(payload).optString("t")
+                if (token.isNotEmpty()) onToken(token)
+            }
         }
     } catch (e: Exception) {
         e.printStackTrace()
-        ""
+        onToken("네트워크 오류가 발생했어요. 인터넷 연결을 확인해 주세요.")
+    }
+}
+
+data class ChatMessageData(val role: String, val content: String, val createdAt: String)
+
+suspend fun apiGetChatMessages(userId: Int): List<ChatMessageData>? = withContext(Dispatchers.IO) {
+    val body = buildJsonBody("user_id" to userId)
+    val request = buildPostRequest("$BASE_URL/get-chat-messages", body)
+    try {
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@withContext null
+            val json = JSONObject(response.body.string())
+            if (json.getInt("status") != 0) return@withContext null
+            val arr = json.getJSONArray("messages")
+            (0 until arr.length()).map {
+                val obj = arr.getJSONObject(it)
+                ChatMessageData(
+                    role = obj.getString("role"),
+                    content = obj.getString("content"),
+                    createdAt = obj.getString("created_at")
+                )
+            }
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+        null
+    }
+}
+
+suspend fun apiClearChat(userId: Int): Boolean = withContext(Dispatchers.IO) {
+    val body = buildJsonBody("user_id" to userId)
+    val request = buildPostRequest("$BASE_URL/clear-chat", body)
+    try {
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@withContext false
+            JSONObject(response.body.string()).getInt("status") == 0
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+        false
     }
 }
 

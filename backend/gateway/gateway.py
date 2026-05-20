@@ -1,20 +1,25 @@
 import os
+import json
+import logging
+import threading
 import psycopg2
 import ollama
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, Response, stream_with_context
 from psycopg2.extras import RealDictCursor
 from datetime import date, datetime, timedelta
 
+_RAW_WINDOW = 10     # recent messages always passed verbatim to the model
+_SUMMARY_EVERY = 20  # regenerate summary after every N total messages
+_MODEL = 'gemma4:latest'
+_FALLBACK = "죄송해요, 지금은 응답하기 어려워요. 잠시 후 다시 시도해 주세요."
+
 def get_conn_obj():
-    try:
-        return psycopg2.connect(
-            host=os.environ['POSTGRES_HOST'],
-            dbname=os.environ['POSTGRES_DB'],
-            user=os.environ['POSTGRES_USER'],
-            password=os.environ['POSTGRES_PASSWORD']
-        )
-    except:
-        return None
+    return psycopg2.connect(
+        host=os.environ['POSTGRES_HOST'],
+        dbname=os.environ['POSTGRES_DB'],
+        user=os.environ['POSTGRES_USER'],
+        password=os.environ['POSTGRES_PASSWORD']
+    )
 
 app = Flask(__name__)
 
@@ -444,13 +449,253 @@ def toggle_entry():
 @app.route('/query-llm', methods=['POST'])
 def get_llm_response():
     data = request.get_json()
+    user_id = data.get('user_id')
+    message_text = data.get('message') or data.get('query', '')
+
+    with get_conn_obj() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as curs:
+            try:
+                curs.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+                user_row = curs.fetchone()
+
+                curs.execute(
+                    "SELECT name, description FROM habits WHERE user_id = %s AND deleted_at IS NULL",
+                    (user_id,)
+                )
+                habits = curs.fetchall()
+
+                curs.execute(
+                    "INSERT INTO chat_messages (user_id, role, content) VALUES (%s, 'user', %s)",
+                    (user_id, message_text)
+                )
+
+                curs.execute(
+                    "SELECT COUNT(*) AS cnt FROM chat_messages WHERE user_id = %s",
+                    (user_id,)
+                )
+                total_messages = curs.fetchone()['cnt']
+
+                curs.execute(
+                    "SELECT summary FROM chat_summaries WHERE user_id = %s ORDER BY created_at DESC LIMIT 1",
+                    (user_id,)
+                )
+                summary_row = curs.fetchone()
+                summary_text = summary_row['summary'] if summary_row else None
+
+                curs.execute(
+                    """
+                    SELECT role, content FROM chat_messages
+                    WHERE user_id = %s
+                    ORDER BY created_at DESC
+                    LIMIT %s
+                    """,
+                    (user_id, _RAW_WINDOW)
+                )
+                history = list(reversed(curs.fetchall()))
+
+                curs.execute(
+                    """
+                    SELECT h.name, ce.checked
+                    FROM checklists c
+                    JOIN checklist_entries ce ON ce.checklist_id = c.id
+                    JOIN habits h ON h.id = ce.habit_id
+                    WHERE c.user_id = %s AND c.date = CURRENT_DATE
+                    ORDER BY h.name
+                    """,
+                    (user_id,)
+                )
+                today_entries = curs.fetchall()
+
+                curs.execute(
+                    """
+                    SELECT h.name,
+                           COUNT(ce.id) AS total,
+                           COALESCE(SUM(CASE WHEN ce.checked THEN 1 ELSE 0 END), 0) AS completed
+                    FROM habits h
+                    JOIN checklist_entries ce ON ce.habit_id = h.id
+                    JOIN checklists c ON c.id = ce.checklist_id
+                    WHERE c.user_id = %s
+                      AND h.deleted_at IS NULL
+                      AND c.date >= CURRENT_DATE - INTERVAL '30 days'
+                    GROUP BY h.name
+                    ORDER BY h.name
+                    """,
+                    (user_id,)
+                )
+                habit_rates = curs.fetchall()
+
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                return jsonify({"status": -1}), 500
+
+    username = user_row['username'] if user_row else '사용자'
+    if habits:
+        habits_text = '\n'.join(f"- {h['name']}: {h['description'] or '설명 없음'}" for h in habits)
+    else:
+        habits_text = "현재 등록된 습관이 없습니다."
+
+    if today_entries:
+        today_text = '\n'.join(
+            f"- {e['name']}: {'완료' if e['checked'] else '미완료'}"
+            for e in today_entries
+        )
+    else:
+        today_text = "오늘 예정된 습관이 없습니다."
+
+    if habit_rates:
+        rates_text = '\n'.join(
+            f"- {r['name']}: {int(r['completed'])}/{int(r['total'])} ({int(r['completed']) * 100 // int(r['total'])}%)"
+            for r in habit_rates if int(r['total']) > 0
+        ) or "데이터 없음"
+    else:
+        rates_text = "데이터 없음"
+
+    system_prompt = (
+        f"당신은 DailyBloom의 AI 습관 코치입니다. 사용자의 습관 형성을 친절하게 도와주세요.\n\n"
+        f"사용자 이름: {username}\n\n"
+        f"현재 활성 습관:\n{habits_text}\n\n"
+        f"오늘의 체크리스트:\n{today_text}\n\n"
+        f"최근 30일 습관 달성률:\n{rates_text}\n\n"
+    )
+    if summary_text:
+        system_prompt += f"이전 대화 요약:\n{summary_text}\n\n"
+    system_prompt += "항상 한국어로 답변하고, 따뜻하고 격려하는 톤을 유지해주세요. 마크다운 기호(**, *, #, ` 등)는 절대 사용하지 말고 일반 텍스트로만 답변해주세요. 답변은 2~3문장으로 간결하게 유지해주세요."
+
+    ollama_messages = [{'role': 'system', 'content': system_prompt}]
+    ollama_messages += [{'role': row['role'], 'content': row['content']} for row in history]
+    ollama_client = ollama.Client(f"http://{os.environ['OLLAMA_HOST']}:{os.environ['OLLAMA_DEFAULT_PORT']}")
+
+    def generate():
+        tokens = []
+        try:
+            for chunk in ollama_client.chat(model=_MODEL, messages=ollama_messages, stream=True):
+                token = chunk['message']['content']
+                if token:
+                    tokens.append(token)
+                    yield f"data: {json.dumps({'t': token})}\n\n"
+        except Exception:
+            logging.exception("LLM streaming failed")
+            yield f"data: {json.dumps({'t': _FALLBACK})}\n\n"
+            tokens.append(_FALLBACK)
+
+        yield "data: [DONE]\n\n"
+
+        full_reply = ''.join(tokens)
+        try:
+            with get_conn_obj() as conn:
+                with conn.cursor() as curs:
+                    curs.execute(
+                        "INSERT INTO chat_messages (user_id, role, content) VALUES (%s, 'assistant', %s)",
+                        (user_id, full_reply)
+                    )
+                    conn.commit()
+        except Exception:
+            logging.exception("Failed to save assistant message")
+
+        if (total_messages + 1) % _SUMMARY_EVERY == 0:
+            threading.Thread(
+                target=_summarize_chat,
+                args=(user_id, ollama_client),
+                daemon=True
+            ).start()
+
+    resp = Response(stream_with_context(generate()), mimetype='text/event-stream')
+    resp.headers['Cache-Control'] = 'no-cache'
+    resp.headers['X-Accel-Buffering'] = 'no'
+    return resp
+
+
+def _summarize_chat(user_id, ollama_client):
     try:
-        message = {'role': 'user', 'content': data['query']}
-        client = ollama.Client(f"http://{os.environ['OLLAMA_HOST']}:{os.environ['OLLAMA_DEFAULT_PORT']}")
-        response = client.chat(model='gemma3:1b-it-qat', messages=[message])
-        return jsonify({"status": 0, "message": response['message']['content']}), 200
+        with get_conn_obj() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as curs:
+                curs.execute(
+                    "SELECT role, content FROM chat_messages WHERE user_id = %s ORDER BY created_at",
+                    (user_id,)
+                )
+                all_msgs = curs.fetchall()
+
+                curs.execute(
+                    "SELECT summary FROM chat_summaries WHERE user_id = %s ORDER BY created_at DESC LIMIT 1",
+                    (user_id,)
+                )
+                existing_row = curs.fetchone()
+                existing_summary = existing_row['summary'] if existing_row else "없음"
+
+        conversation_text = '\n'.join(
+            f"{'사용자' if m['role'] == 'user' else 'AI'}: {m['content']}"
+            for m in all_msgs
+        )
+        summary_prompt = (
+            f"다음은 사용자와 AI 습관 코치의 대화입니다. 핵심 내용을 3~5문장으로 요약해 주세요. "
+            f"사용자의 습관 목표, 진행 상황, 주요 결정사항을 포함해 주세요.\n\n"
+            f"이전 요약: {existing_summary}\n\n"
+            f"대화:\n{conversation_text}"
+        )
+
+        resp = ollama_client.chat(
+            model=_MODEL,
+            messages=[{'role': 'user', 'content': summary_prompt}]
+        )
+        new_summary = resp['message']['content'].strip()
+        if not new_summary:
+            return
+
+        with get_conn_obj() as conn:
+            with conn.cursor() as curs:
+                curs.execute(
+                    "INSERT INTO chat_summaries (user_id, summary) VALUES (%s, %s)",
+                    (user_id, new_summary)
+                )
+                conn.commit()
     except Exception:
-        return jsonify({"status": -1}), 500
+        pass
+
+
+@app.route('/get-chat-messages', methods=['POST'])
+def get_chat_messages():
+    data = request.get_json()
+    user_id = data['user_id']
+
+    with get_conn_obj() as conn:
+        with conn.cursor(cursor_factory=RealDictCursor) as curs:
+            try:
+                curs.execute(
+                    "SELECT role, content, created_at FROM chat_messages WHERE user_id = %s ORDER BY created_at",
+                    (user_id,)
+                )
+                rows = curs.fetchall()
+                return jsonify({
+                    "status": 0,
+                    "messages": [
+                        {
+                            "role": row['role'],
+                            "content": row['content'],
+                            "created_at": row['created_at'].strftime('%Y-%m-%d %H:%M:%S')
+                        }
+                        for row in rows
+                    ]
+                }), 200
+            except Exception:
+                return jsonify({"status": -1}), 500
+
+
+@app.route('/clear-chat', methods=['POST'])
+def clear_chat():
+    data = request.get_json()
+    user_id = data['user_id']
+
+    with get_conn_obj() as conn:
+        with conn.cursor() as curs:
+            try:
+                curs.execute("DELETE FROM chat_messages WHERE user_id = %s", (user_id,))
+                curs.execute("DELETE FROM chat_summaries WHERE user_id = %s", (user_id,))
+                conn.commit()
+                return jsonify({"status": 0}), 200
+            except Exception:
+                conn.rollback()
+                return jsonify({"status": -1}), 500
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8080)
