@@ -1,24 +1,25 @@
 import os
+import json
+import logging
 import threading
 import psycopg2
 import ollama
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, Response, stream_with_context
 from psycopg2.extras import RealDictCursor
 from datetime import date, datetime, timedelta
 
 _RAW_WINDOW = 10     # recent messages always passed verbatim to the model
 _SUMMARY_EVERY = 20  # regenerate summary after every N total messages
+_MODEL = 'gemma4:latest'
+_FALLBACK = "죄송해요, 지금은 응답하기 어려워요. 잠시 후 다시 시도해 주세요."
 
 def get_conn_obj():
-    try:
-        return psycopg2.connect(
-            host=os.environ['POSTGRES_HOST'],
-            dbname=os.environ['POSTGRES_DB'],
-            user=os.environ['POSTGRES_USER'],
-            password=os.environ['POSTGRES_PASSWORD']
-        )
-    except:
-        return None
+    return psycopg2.connect(
+        host=os.environ['POSTGRES_HOST'],
+        dbname=os.environ['POSTGRES_DB'],
+        user=os.environ['POSTGRES_USER'],
+        password=os.environ['POSTGRES_PASSWORD']
+    )
 
 app = Flask(__name__)
 
@@ -491,6 +492,38 @@ def get_llm_response():
                     (user_id, _RAW_WINDOW)
                 )
                 history = list(reversed(curs.fetchall()))
+
+                curs.execute(
+                    """
+                    SELECT h.name, ce.checked
+                    FROM checklists c
+                    JOIN checklist_entries ce ON ce.checklist_id = c.id
+                    JOIN habits h ON h.id = ce.habit_id
+                    WHERE c.user_id = %s AND c.date = CURRENT_DATE
+                    ORDER BY h.name
+                    """,
+                    (user_id,)
+                )
+                today_entries = curs.fetchall()
+
+                curs.execute(
+                    """
+                    SELECT h.name,
+                           COUNT(ce.id) AS total,
+                           COALESCE(SUM(CASE WHEN ce.checked THEN 1 ELSE 0 END), 0) AS completed
+                    FROM habits h
+                    JOIN checklist_entries ce ON ce.habit_id = h.id
+                    JOIN checklists c ON c.id = ce.checklist_id
+                    WHERE c.user_id = %s
+                      AND h.deleted_at IS NULL
+                      AND c.date >= CURRENT_DATE - INTERVAL '30 days'
+                    GROUP BY h.name
+                    ORDER BY h.name
+                    """,
+                    (user_id,)
+                )
+                habit_rates = curs.fetchall()
+
                 conn.commit()
             except Exception:
                 conn.rollback()
@@ -502,42 +535,64 @@ def get_llm_response():
     else:
         habits_text = "현재 등록된 습관이 없습니다."
 
+    if today_entries:
+        today_text = '\n'.join(
+            f"- {e['name']}: {'완료' if e['checked'] else '미완료'}"
+            for e in today_entries
+        )
+    else:
+        today_text = "오늘 예정된 습관이 없습니다."
+
+    if habit_rates:
+        rates_text = '\n'.join(
+            f"- {r['name']}: {int(r['completed'])}/{int(r['total'])} ({int(r['completed']) * 100 // int(r['total'])}%)"
+            for r in habit_rates if int(r['total']) > 0
+        ) or "데이터 없음"
+    else:
+        rates_text = "데이터 없음"
+
     system_prompt = (
         f"당신은 DailyBloom의 AI 습관 코치입니다. 사용자의 습관 형성을 친절하게 도와주세요.\n\n"
         f"사용자 이름: {username}\n\n"
         f"현재 활성 습관:\n{habits_text}\n\n"
+        f"오늘의 체크리스트:\n{today_text}\n\n"
+        f"최근 30일 습관 달성률:\n{rates_text}\n\n"
     )
     if summary_text:
         system_prompt += f"이전 대화 요약:\n{summary_text}\n\n"
-    system_prompt += "항상 한국어로 답변하고, 따뜻하고 격려하는 톤을 유지해주세요."
+    system_prompt += "항상 한국어로 답변하고, 따뜻하고 격려하는 톤을 유지해주세요. 마크다운 기호(**, *, #, ` 등)는 절대 사용하지 말고 일반 텍스트로만 답변해주세요. 답변은 2~3문장으로 간결하게 유지해주세요."
 
-    _FALLBACK = "죄송해요, 지금은 응답하기 어려워요. 잠시 후 다시 시도해 주세요."
+    ollama_messages = [{'role': 'system', 'content': system_prompt}]
+    ollama_messages += [{'role': row['role'], 'content': row['content']} for row in history]
+    ollama_client = ollama.Client(f"http://{os.environ['OLLAMA_HOST']}:{os.environ['OLLAMA_DEFAULT_PORT']}")
 
-    try:
-        ollama_messages = [{'role': 'system', 'content': system_prompt}]
-        ollama_messages += [{'role': row['role'], 'content': row['content']} for row in history]
+    def generate():
+        tokens = []
+        try:
+            for chunk in ollama_client.chat(model=_MODEL, messages=ollama_messages, stream=True):
+                token = chunk['message']['content']
+                if token:
+                    tokens.append(token)
+                    yield f"data: {json.dumps({'t': token})}\n\n"
+        except Exception:
+            logging.exception("LLM streaming failed")
+            yield f"data: {json.dumps({'t': _FALLBACK})}\n\n"
+            tokens.append(_FALLBACK)
 
-        ollama_client = ollama.Client(f"http://{os.environ['OLLAMA_HOST']}:{os.environ['OLLAMA_DEFAULT_PORT']}")
+        yield "data: [DONE]\n\n"
 
-        assistant_reply = ""
-        for _ in range(2):
-            resp = ollama_client.chat(model='gemma3:1b-it-qat', messages=ollama_messages)
-            assistant_reply = resp['message']['content'].strip()
-            if assistant_reply:
-                break
+        full_reply = ''.join(tokens)
+        try:
+            with get_conn_obj() as conn:
+                with conn.cursor() as curs:
+                    curs.execute(
+                        "INSERT INTO chat_messages (user_id, role, content) VALUES (%s, 'assistant', %s)",
+                        (user_id, full_reply)
+                    )
+                    conn.commit()
+        except Exception:
+            logging.exception("Failed to save assistant message")
 
-        if not assistant_reply:
-            assistant_reply = _FALLBACK
-
-        with get_conn_obj() as conn:
-            with conn.cursor() as curs:
-                curs.execute(
-                    "INSERT INTO chat_messages (user_id, role, content) VALUES (%s, 'assistant', %s)",
-                    (user_id, assistant_reply)
-                )
-                conn.commit()
-
-        # total_messages was counted after the user message; +1 accounts for the assistant reply
         if (total_messages + 1) % _SUMMARY_EVERY == 0:
             threading.Thread(
                 target=_summarize_chat,
@@ -545,9 +600,10 @@ def get_llm_response():
                 daemon=True
             ).start()
 
-        return jsonify({"status": 0, "message": assistant_reply}), 200
-    except Exception:
-        return jsonify({"status": 0, "message": _FALLBACK}), 200
+    resp = Response(stream_with_context(generate()), mimetype='text/event-stream')
+    resp.headers['Cache-Control'] = 'no-cache'
+    resp.headers['X-Accel-Buffering'] = 'no'
+    return resp
 
 
 def _summarize_chat(user_id, ollama_client):
@@ -579,7 +635,7 @@ def _summarize_chat(user_id, ollama_client):
         )
 
         resp = ollama_client.chat(
-            model='gemma3:1b-it-qat',
+            model=_MODEL,
             messages=[{'role': 'user', 'content': summary_prompt}]
         )
         new_summary = resp['message']['content'].strip()

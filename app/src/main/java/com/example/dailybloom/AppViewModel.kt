@@ -161,8 +161,22 @@ class AppViewModel : ViewModel() {
         _chatMessages.value = _chatMessages.value + Message(text, isSent = true)
         _isChatLoading.value = true
         viewModelScope.launch {
-            val response = apiQueryLLM(user.id, text)
-            _chatMessages.value = _chatMessages.value + Message(response, isSent = false)
+            var firstToken = true
+            apiQueryLLM(user.id, text) { token ->
+                if (firstToken) {
+                    _chatMessages.value = _chatMessages.value + Message(token, isSent = false)
+                    _isChatLoading.value = false
+                    firstToken = false
+                } else {
+                    val list = _chatMessages.value.toMutableList()
+                    val last = list.last()
+                    list[list.lastIndex] = last.copy(text = last.text + token)
+                    _chatMessages.value = list
+                }
+            }
+            if (firstToken) {
+                _chatMessages.value = _chatMessages.value + Message("죄송해요, 지금은 응답하기 어려워요.", isSent = false)
+            }
             _isChatLoading.value = false
         }
     }
